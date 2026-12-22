@@ -154,7 +154,6 @@ interface Log {
 export default function DashboardPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
-  
   const [logs, setLogs] = useState<Log[]>([])
   const [filteredLogs, setFilteredLogs] = useState<Log[]>([])
   const [stats, setStats] = useState({ sent: 0, failed: 0 })

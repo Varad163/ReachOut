@@ -7,7 +7,7 @@ import { generateCoverLetterPrompt } from '@/lib/ai/coverLetterPrompt';
 import 'dotenv/config';
 import { text } from 'stream/consumers';
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-console.log('GEMINI KEY EXISTS:', !!process.env.GEMINI_API_KEY);
+
 
 
 export async function POST(req: NextRequest) {

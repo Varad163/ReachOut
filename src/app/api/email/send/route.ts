@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { sendEmail } from '@/lib/mail';
+import { sendEmail, smtpError } from '@/lib/mail';
 import { extractEmails } from '@/utils/emailExtractor';
 
 export async function POST(req: NextRequest) {
@@ -44,34 +44,46 @@ export async function POST(req: NextRequest) {
       password: user.smtpPassword,
     };
 
-    // ✅ FIX: declare buffer
-    // let resumeBuffer: Buffer | null = null;
+    if (!user.resumePdfUrl) {
+      return NextResponse.json({ error: 'Upload a PDF resume in your profile before sending.' }, { status: 400 });
+    }
 
-    // if (user.resumePdfUrl) {
-    //   const res = await fetch(user.resumePdfUrl);
-    //   if (!res.ok) {
-    //     return NextResponse.json(
-    //       { error: 'Failed to fetch resume file' },
-    //       { status: 500 }
-    //     );
-    //   }
-    //   resumeBuffer = Buffer.from(await res.arrayBuffer());
-    // }
+    let resumeBuffer: Buffer;
+    try {
+      const response = await fetch(user.resumePdfUrl, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error('Resume download failed');
+      resumeBuffer = Buffer.from(await response.arrayBuffer());
+      if (!resumeBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+        throw new Error('Invalid PDF');
+      }
+    } catch {
+      return NextResponse.json({
+        error: 'Could not attach your resume. Try again or upload a new PDF in your profile.',
+      }, { status: 502 });
+    }
 
     const emailList = extractEmails(emails);
+    if (!emailList.length) {
+      return NextResponse.json({ error: 'Enter a valid recipient email.' }, { status: 400 });
+    }
     const results = [];
-
+    let authFailure: string | undefined;
     for (const email of emailList) {
+      let failure = authFailure;
+      if (!failure) {
+        try {
+          await sendEmail(smtpConfig, email, subject, body, resumeBuffer);
+        } catch (error) {
+          failure = smtpError(error, smtpConfig.host);
+          if ((error as { code?: string })?.code === 'EAUTH') authFailure = failure;
+        }
+      }
+      const status = failure ? 'FAILED' : 'SENT';
+      results.push({ email, status, error: failure });
       try {
-        await sendEmail(
-          smtpConfig,
-          email,
-          subject,
-          body,
-          // resumeBuffer // ✅ attachment
-          user.resumePdfUrl!
-        );
-
         await prisma.emailLog.create({
           data: {
             userId: session.user.id,
@@ -81,32 +93,19 @@ export async function POST(req: NextRequest) {
             generationMode: isManual ? 'MANUAL' : mode,
             role: !isManual && mode === 'ROLE_BASED' ? input : null,
             jobDescription: !isManual && mode === 'JD_BASED' ? input : null,
-            status: 'SENT',
+            status,
+            errorMessage: failure,
           },
         });
-
-        results.push({ email, status: 'SENT' });
-        // await new Promise((resolve) => setTimeout(resolve, 2000));
-
-      } catch (error: any) {
-        await prisma.emailLog.create({
-          data: {
-            userId: session.user.id,
-            recruiterEmail: email,
-            subject,
-            body,
-            generationMode: mode,
-            role: mode === 'ROLE_BASED' ? input : null,
-            jobDescription: mode === 'JD_BASED' ? input : null,
-            status: 'FAILED',
-            errorMessage: error.message,
-          },
-        });
-
-        results.push({ email, status: 'FAILED', error: error.message });
+      } catch {
+        // A logging failure must not prompt a duplicate delivery.
+        console.error('Failed to record email status');
       }
     }
 
+    if (results.every(result => result.status === 'FAILED')) {
+      return NextResponse.json({ error: results[0].error, results }, { status: 502 });
+    }
     return NextResponse.json({ results });
 
   } catch (error) {

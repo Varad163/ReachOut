@@ -188,6 +188,13 @@ export default function WorkspacePage() {
       if (res.ok) {
         const sent = data.results.filter((r: any) => r.status === 'SENT').length
         const failed = data.results.filter((r: any) => r.status === 'FAILED').length
+        if (failed) {
+          const remaining = data.results.filter((r: { status: string }) => r.status === 'FAILED')
+          setEmails(remaining.map((r: { email: string }) => r.email).join(', '))
+          showMessage('error', `Sent: ${sent}, Failed: ${failed}. ${remaining[0].error}`)
+          setSending(false)
+          return
+        }
         showMessage('success', `Sent: ${sent}, Failed: ${failed}`)
         setEmails('')
         setSubject('')

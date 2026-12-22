@@ -18,23 +18,26 @@ export const authOptions: NextAuthOptions = {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials, req) {
+      async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error('Email and password required');
         }
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
-        });
+        const email = credentials.email.trim();
+        // Prefer an exact match for legacy accounts with mixed-case addresses.
+        const user = await prisma.user.findUnique({ where: { email } })
+          ?? await prisma.user.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
+          });
 
         if (!user || !user.password) {
-          throw new Error('Invalid credentials');
+          return null;
         }
 
         const isValid = await bcrypt.compare(credentials.password, user.password);
 
         if (!isValid) {
-          throw new Error('Invalid credentials');
+          return null;
         }
 
         return {

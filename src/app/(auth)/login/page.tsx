@@ -1,12 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Mail } from 'lucide-react';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,13 +13,23 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     setError('');
-    const result = await signIn('credentials', { email: formData.email, password: formData.password, redirect: false });
-    if (result?.error) {
-      setError('Invalid credentials');
-      setLoading(false);
-    } else {
-      router.push('/profile');
+    try {
+      const result = await signIn('credentials', {
+        email: formData.email.trim(),
+        password: formData.password,
+        redirect: false,
+      });
+      if (result?.ok && !result.error) {
+        window.location.replace('/profile');
+        return;
+      }
+      setError(result?.error === 'CredentialsSignin'
+        ? 'Invalid email or password'
+        : 'Unable to sign in. Please try again.');
+    } catch {
+      setError('Unable to sign in. Please try again.');
     }
+    setLoading(false);
   };
 
   return (
@@ -73,7 +81,7 @@ export default function LoginPage() {
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className="w-full px-4 py-3 border-2 rounded-2xl border-gray-400 text-black focus:border-black focus:outline-none transition"
               required
-              placeholder='Enter Passward'
+              placeholder='Enter Password'
             />
           </div>
 
@@ -94,7 +102,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-sm text-gray-600 mt-8">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/register" className="text-black font-medium hover:underline">
             Sign Up
           </Link>

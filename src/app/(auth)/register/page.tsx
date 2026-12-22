@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { signIn } from 'next-auth/react';
 import { Mail } from 'lucide-react';
 
 export default function RegisterPage() {
@@ -28,7 +29,12 @@ export default function RegisterPage() {
         return;
       }
 
-      window.location.href = '/profile';
+      const result = await signIn('credentials', {
+        email: data.user.email,
+        password: formData.password,
+        redirect: false,
+      }).catch(() => null);
+      window.location.replace(result?.ok && !result.error ? '/profile' : '/login');
     } catch (err) {
       setError('Registration failed');
       setLoading(false);

@@ -746,7 +746,9 @@ export default function ProfilePage() {
 
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-xs text-blue-700">
-                  💡 Use an app-specific password for better security. Your credentials are encrypted.
+                  For Gmail, enable 2-Step Verification and create a{' '}
+                  <a className="underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google App Password</a>
+                  {' '}for the sender account. Paste it above and save to verify the login.
                 </p>
               </div>
 
